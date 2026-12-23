@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Closeness Meter</title>
+
+<style>
+/* ===== 1. BASE ===== */
+* { box-sizing: border-box; }
+
+:root {
+  --level: #9aa7c0;          /* JavaScript changes this color for every level */
+  --text: #eef0ff;
+  --muted: #9aa3d1;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: radial-gradient(circle at 20% 0%, #2a1f7a 0%, #0b1030 60%);
+  background-attachment: fixed;
+}
+
+.app { max-width: 460px; margin: 0 auto; }
+
+/* ===== 2. HEADER ===== */
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+h1 { margin: 0; font-size: 1.5rem; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+
+select, input[type="text"], input[type="number"] {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+select option { color: #111; }
+input:focus, select:focus, button:focus-visible {
+  outline: 2px solid var(--level);
+  outline-offset: 2px;
+}
+
+/* ===== 3. NAMES ===== */
+.names { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+.field input { width: 100%; }
+
+/* ===== 4. RESULT CARD (the part saved as image) ===== */
+.result-card {
+  background: linear-gradient(160deg, rgba(255,255,255,0.10), rgba(255,255,255,0.03));
+  border: 2px solid var(--level);
+  border-radius: 24px;
+  padding: 18px;
+  box-shadow: 0 0 36px -10px var(--level), 0 12px 30px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+.card-title { margin: 0; text-align: center; font-size: 0.8rem; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.card-names { margin: 6px 0 16px; text-align: center; font-size: 1.15rem; font-weight: 700; word-break: break-word; }
+
+.meter-row { display: flex; align-items: stretch; gap: 12px; }
+
+.scale {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: 300px; font-size: 0.75rem; color: var(--muted); text-align: right;
+}
+
+.meter {
+  position: relative;
+  width: 64px; height: 300px;
+  border-radius: 32px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.meter .fill {
+  position: absolute; left: 0; right: 0;
+  bottom: 50%; height: 0;
+  background: var(--level);
+  transition: height 0.25s ease, background 0.3s;
+}
+.meter::after {            /* the zero line */
+  content: ""; position: absolute; left: 0; right: 0; top: 50%;
+  height: 3px; transform: translateY(-1.5px);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.readout { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.value { font-size: 3.6rem; font-weight: 800; line-height: 1; color: var(--level); transition: color 0.3s; }
+.level-name { margin-top: 8px; font-size: 1.2rem; font-weight: 700; }
+
+.message {
+  margin: 18px 0 0; padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 16px;
+  line-height: 1.5; font-size: 1rem;
+  min-height: 7.5em;
+}
+.note { margin: 10px 2px 0; font-size: 0.85rem; color: var(--muted); }
+
+/* ===== 5. CONTROLS ===== */
+.controls { margin-top: 18px; }
+.slider-row { display: flex; align-items: center; gap: 10px; }
+.slider-row input[type="range"] { flex: 1; }
+
+.step-btn {
+  width: 44px; height: 44px; border-radius: 50%;
+  font-size: 1.4rem; color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  height: 12px; border-radius: 6px; outline-offset: 6px;
+  background: linear-gradient(90deg, #5b4bb7, #9aa7c0 50%, #ff3d6e);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 30px; height: 30px; border-radius: 50%;
+  background: #fff; border: 5px solid var(--level);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; border: 5px solid var(--level);
+}
+
+.number-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.number-row label { color: var(--muted); font-size: 0.9rem; }
+.number-row input { width: 100px; text-align: center; font-size: 1.1rem; }
+
+/* ===== 6. BUTTONS ===== */
+.actions { display: flex; gap: 10px; margin-top: 18px; }
+.btn {
+  flex: 1; padding: 14px; font: inherit; font-weight: 700;
+  color: #14122e; background: var(--level);
+  border: none; border-radius: 14px; cursor: pointer;
+  transition: background 0.3s, transform 0.1s;
+}
+.btn:active { transform: scale(0.97); }
+.btn.secondary { color: var(--text); background: rgba(255, 255, 255, 0.12); }
+
+footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f77b0; }
+
+@media (min-width: 600px) { body { padding: 32px; } }
+
+/* ===== 7. SCREEN SWITCHING ===== */
+[hidden] { display: none !important; }
+.screen-in { animation: fadeUp 0.6s ease both; }
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ===== 8. SCREEN 1: SWEET INTRO ===== */
+.intro {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: center;
+  padding: 20px; overflow: hidden;
+  background: linear-gradient(160deg, #ffe3ee 0%, #ffb8d1 50%, #ff8fb8 100%);
+}
+.intro .lang-select {
+  position: absolute; top: 14px; right: 14px; z-index: 3;
+  color: #8a1f4d; background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+}
+
+.hearts { position: absolute; inset: 0; pointer-events: none; }
+.heart {
+  position: absolute; bottom: -40px; opacity: 0;
+  animation: floatUp linear infinite;
+}
+@keyframes floatUp {
+  0%   { transform: translateY(0) translateX(0) rotate(0deg); opacity: 0; }
+  10%  { opacity: 0.9; }
+  90%  { opacity: 0.9; }
+  100% { transform: translateY(-110vh) translateX(30px) rotate(25deg); opacity: 0; }
+}
+
+.intro-card {
+  position: relative; z-index: 2;
+  width: 100%; max-width: 380px;
+  padding: 30px 24px 28px; text-align: center;
+  background: rgba(255, 255, 255, 0.82);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 32px;
+  box-shadow: 0 20px 50px rgba(200, 40, 100, 0.30);
+  color: #8a1f4d;
+}
+
+.qwrap { position: relative; height: 160px; margin-bottom: 6px; }
+.qmark {
+  font-size: 8rem; font-weight: 900; line-height: 160px;
+  background: linear-gradient(160deg, #ff3d6e, #ff9bbd);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: bob 2.4s ease-in-out infinite;
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50%      { transform: translateY(-8px) rotate(3deg); }
+}
+.em { position: absolute; font-size: 2.1rem; animation: wobble 2.8s ease-in-out infinite; }
+.e1 { left: 8%;  top: 6px; }
+.e2 { right: 8%; top: 0; animation-delay: 0.5s; }
+.e3 { left: 4%;  bottom: 12px; animation-delay: 1s; }
+.e4 { right: 4%; bottom: 8px; animation-delay: 1.5s; }
+@keyframes wobble {
+  0%, 100% { transform: rotate(-12deg) scale(1); }
+  50%      { transform: rotate(12deg) scale(1.15); }
+}
+
+.intro-title {
+  margin: 0; font-family: Georgia, "Times New Roman", serif;
+  font-style: italic; font-size: 1.9rem; line-height: 1.2; color: #c2185b;
+}
+.intro-sub { margin: 12px 0 0; font-size: 0.95rem; color: #9a5272; line-height: 1.5; }
+
+.intro-btn {
+  margin-top: 24px; padding: 14px 52px;
+  font: inherit; font-weight: 800; font-size: 1.15rem; color: #fff;
+  background: linear-gradient(135deg, #ff5c8a, #ff3d6e);
+  border: none; border-radius: 999px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(255, 61, 110, 0.45);
+  animation: beat 1.6s ease-in-out infinite;
+}
+.intro-btn:active { transform: scale(0.95); }
+@keyframes beat {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heart, .qmark, .em, .intro-btn, .screen-in { animation: none; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== SCREEN 1: INTRO ===== -->
+<section class="intro" id="introScreen">
+  <select class="lang-select" aria-label="Language">
+    <option value="en">English</option>
+    <option value="tl">Filipino</option>
+  </select>
+
+  <div class="hearts" id="hearts" aria-hidden="true"></div>
+
+  <div class="intro-card">
+    <div class="qwrap" aria-hidden="true">
+      <span class="em e1">&#129300;</span>
+      <span class="em e2">&#128563;</span>
+      <span class="em e3">&#129402;</span>
+      <span class="em e4">&#128584;</span>
+      <div class="qmark">?</div>
+    </div>
+    <h2 class="intro-title" data-i18n="introTitle">What am I really to you?</h2>
+    <p class="intro-sub" data-i18n="introSub">Not sure what you feel? Let's find out together.</p>
+    <button type="button" class="intro-btn" id="okBtn" data-i18n="introBtn">Okay</button>
+  </div>
+</section>
+
+<!-- ===== SCREEN 2: THE METER ===== -->
+<main class="app" id="meterScreen" hidden>
+
+  <header>
+    <div>
+      <h1 data-i18n="title">Closeness Meter</h1>
+      <p class="sub" data-i18n="sub">How close do you feel to someone?</p>
+    </div>
+    <select class="lang-select" aria-label="Language">
+      <option value="en">English</option>
+      <option value="tl">Filipino</option>
+    </select>
+  </header>
+
+  <section class="names">
+    <div class="field">
+      <label for="senderName" data-i18n="yourName">Your name</label>
+      <input type="text" id="senderName" maxlength="24" autocomplete="off" data-i18n-ph="phYou" placeholder="Type your name">
+    </div>
+    <div class="field">
+      <label for="recipientName" data-i18n="theirName">Their name</label>
+      <input type="text" id="recipientName" maxlength="24" autocomplete="off" data-i18n-ph="phThem" placeholder="Type their name">
+    </div>
+  </section>
+
+  <section class="result-card" id="card">
+    <p class="card-title" data-i18n="cardTitle">Closeness Meter</p>
+    <p class="card-names" id="cardNames"></p>
+
+    <div class="meter-row">
+      <div class="scale"><span>+100</span><span>0</span><span>-100</span></div>
+      <div class="meter" id="meter"><div class="fill" id="fill"></div></div>
+      <div class="readout">
+        <div class="value" id="valueShow">0</div>
+        <div class="level-name" id="levelName"></div>
+      </div>
+    </div>
+
+    <p class="message" id="message"></p>
+    <p class="note" id="note" hidden></p>
+  </section>
+
+  <section class="controls">
+    <label for="slider" class="sr" style="display:block;margin-bottom:8px;color:var(--muted);font-size:0.9rem" data-i18n="sliderLabel">How close? (-100 to 100)</label>
+    <div class="slider-row">
+      <button type="button" class="step-btn" id="minus" aria-label="-1">&minus;</button>
+      <input type="range" id="slider" min="-100" max="100" step="1" value="0">
+      <button type="button" class="step-btn" id="plus" aria-label="+1">+</button>
+    </div>
+    <div class="number-row">
+      <label for="numberBox" data-i18n="numberLabel">Exact number</label>
+      <input type="number" id="numberBox" min="-100" max="100" step="1" value="0" inputmode="numeric">
+    </div>
+  </section>
+
+  <section class="actions">
+    <button type="button" class="btn" id="saveBtn" data-i18n="save">Save as Image</button>
+    <button type="button" class="btn secondary" id="shareBtn" data-i18n="share" hidden>Share</button>
+  </section>
+
+  <footer>Feelings Meter</footer>
+</main>
+
+<script>
+// ===== 1. TEXT FOR THE INTERFACE (English + Filipino) =====
+const UI = {
+  en: {
+    title: "Closeness Meter", sub: "How close do you feel to someone?",
+    yourName: "Your name", theirName: "Their name",
+    phYou: "Type your name", phThem: "Type their name",
+    cardTitle: "Closeness Meter",
+    sliderLabel: "How close? (-100 to 100)", numberLabel: "Exact number",
+    save: "Save as Image", share: "Share",
+    defMe: "[your name]", defYou: "[their name]",
+    introTitle: "What am I really to you?",
+    introSub: "Not sure what you feel? Let's find out together.",
+    introBtn: "Okay"
+  },
+  tl: {
+    title: "Sukatan ng Lapit", sub: "Gaano ka kalapit sa isang tao?",
+    yourName: "Pangalan mo", theirName: "Pangalan niya",
+    phYou: "I-type ang pangalan mo", phThem: "I-type ang pangalan niya",
+    cardTitle: "Sukatan ng Lapit",
+    sliderLabel: "Gaano kalapit? (-100 hanggang 100)", numberLabel: "Eksaktong numero",
+    save: "I-save bilang Larawan", share: "I-share",
+    defMe: "[pangalan mo]", defYou: "[pangalan niya]",
+    introTitle: "Ano ba talaga ako sa'yo?",
+    introSub: "Hindi sigurado sa nararamdaman mo? Alamin natin nang sabay.",
+    introBtn: "Okay"
+  }
+};
+
+// ===== 2. LEVELS AND MESSAGES =====
+// {me} = sender's name, {you} = recipient's name
+// LEVELS START
+const LEVELS = [
+  {
+    min: -100, max: -61, color: "#5b4bb7",
+    name: { en: "Cut off", tl: "Putol na" },
+    msgs: {
+      en: [
+        "I, {me}, have closed this chapter with you, {you}. It hurt, but I'm learning to let go and grow from it.",
+        "{you}, I think it's best that we keep our distance. I'm not angry. I just need space to heal. - {me}",
+        "{you}, things between us feel finished for now, and I'm choosing peace. I still wish you well. - {me}"
+      ],
+      tl: [
+        "Ako si {me}, at tinatapos ko na ang kabanata natin, {you}. Masakit, pero natututo na akong bumitaw at lumago.",
+        "{you}, mas mabuting magkalayo muna tayo. Hindi ako galit, kailangan ko lang ng espasyo para maghilom. - {me}",
+        "{you}, parang tapos na ang lahat sa pagitan natin sa ngayon, at pinipili ko ang kapayapaan. Mabuti pa rin ang hangad ko sa iyo. - {me}"
+      ]
+    }
+  },
+  {
+    min: -60, max: -31, color: "#6b7fd7",
+    name: { en: "Strained", tl: "Magulo ang samahan" },
+    msgs: {
+      en: [
+        "I, {me}, find it hard to be around you, {you}, lately. Something between us feels broken, and I don't know how to fix it yet.",
+        "{you}, we've had a rough time. I'm not giving up on honesty, but things need to change before we can be close again. - {me}",
+        "{you}, I miss how things used to be. It's tense now, but maybe a calm talk could help us both. - {me}"
+      ],
+      tl: [
+        "Ako si {me}, {you}, at nahihirapan akong makasama ka nitong mga nakaraan. Parang may nasira sa atin, at hindi ko pa alam kung paano ito aayusin.",
+        "{you}, naging mahirap ang pinagdaanan natin. Hindi ako sumusuko sa katapatan, pero kailangan ng pagbabago bago tayo muling mapalapit. - {me}",
+        "{you}, namimiss ko ang dati nating samahan. Mabigat ngayon, pero baka makatulong ang mahinahong usapan. - {me}"
+      ]
+    }
+  },
+  {
+    min: -30, max: -1, color: "#7aa2e3",
+    name: { en: "Distant / Awkward", tl: "Malayo / Nakakailang" },
+    msgs: {
+      en: [
+        "{you}, we've drifted apart, and it feels a little awkward. I, {me}, don't mind saying hi if you don't.",
+        "I, {me}, don't feel very close to you, {you}, right now. It's not a big problem, just a quiet distance.",
+        "{you}, things feel a bit off between us, but a friendly chat could soften that. - {me}"
+      ],
+      tl: [
+        "{you}, medyo nagkalayo na tayo at nakakailang. Ako si {me}, okay lang akong bumati kung okay rin sa iyo.",
+        "Ako si {me}, hindi pa ako ganoon kalapit sa iyo ngayon, {you}. Hindi ito malaking problema, tahimik lang na distansya.",
+        "{you}, medyo kakaiba ang pakiramdam natin sa isa't isa, pero kaya itong paluwagin ng isang magaan na kwentuhan. - {me}"
+      ]
+    }
+  },
+  {
+    min: 0, max: 0, color: "#9aa7c0",
+    name: { en: "Blank slate", tl: "Blangko" },
+    msgs: {
+      en: [
+        "I, {me}, honestly feel nothing in either direction about you, {you}. We're a blank page. Maybe time will write something."
+      ],
+      tl: [
+        "Ako si {me}, wala akong nararamdaman sa kahit anong direksyon tungkol sa iyo, {you}. Blangkong pahina pa tayo. Baka may isulat ang panahon."
+      ]
+    }
+  },
+  {
+    min: 1, max: 15, color: "#8fb8c9",
+    name: { en: "Stranger", tl: "Estranghero" },
+    msgs: {
+      en: [
+        "{you}, I don't really know you yet. I'm {me}, and I'm just glad our paths crossed.",
+        "I, {me}, still see you, {you}, as a stranger, but I've started noticing little things about you. It's a start.",
+        "We're still strangers, {you}, but I've started learning a little about you. I hope we get to know each other better. - {me}"
+      ],
+      tl: [
+        "{you}, hindi pa kita masyadong kilala. Ako si {me}, at masaya lang akong nagtagpo ang landas natin.",
+        "Ako si {me}, estranghero ka pa rin sa akin, {you}, pero napapansin ko na ang maliliit mong bagay. Simula na ito.",
+        "Estranghero pa rin tayo sa isa't isa, {you}, pero unti-unti na kitang nakikilala. Sana mas makilala pa natin ang isa't isa. - {me}"
+      ]
+    }
+  },
+  {
+    min: 16, max: 30, color: "#6fcfc0",
+    name: { en: "Acquaintance", tl: "Kakilala" },
+    msgs: {
+      en: [
+        "{you}, I know your name and a few small things about you. I, {me}, think you seem like a nice person.",
+        "I, {me}, enjoy our small talks, {you}. We're not close yet, but I'm happy to see you around.",
+        "{you}, you're more than a stranger to me now. I'd like to hear your story someday. - {me}"
+      ],
+      tl: [
+        "{you}, alam ko na ang pangalan mo at ilang maliliit na bagay tungkol sa iyo. Ako si {me}, at mukha kang mabait.",
+        "Ako si {me}, nag-eenjoy ako sa mga maiikling kwentuhan natin, {you}. Hindi pa tayo malapit, pero masaya akong nakikita ka.",
+        "{you}, hindi ka na estranghero sa akin. Gusto kong marinig balang araw ang kwento mo. - {me}"
+      ]
+    }
+  },
+  {
+    min: 31, max: 45, color: "#8be28a",
+    name: { en: "Friend", tl: "Kaibigan" },
+    msgs: {
+      en: [
+        "I, {me}, consider you, {you}, a friend. I feel comfortable around you, and I'm glad you're in my life.",
+        "{you}, talking with you is easy and fun. I'm proud to call you my friend. - {me}",
+        "{you}, you make my ordinary days brighter. Thank you for being a real friend to me. - {me}"
+      ],
+      tl: [
+        "Ako si {me}, kaibigan ang turing ko sa iyo, {you}. Komportable ako sa piling mo, at masaya akong nasa buhay kita.",
+        "{you}, madali at masaya kang kausap. Ipinagmamalaki kong kaibigan kita. - {me}",
+        "{you}, pinasasaya mo ang mga ordinaryo kong araw. Salamat sa pagiging tunay na kaibigan. - {me}"
+      ]
+    }
+  },
+  {
+    min: 46, max: 60, color: "#f2d45c",
+    name: { en: "Close friend", tl: "Malapit na kaibigan" },
+    msgs: {
+      en: [
+        "{you}, I trust you with things I don't tell everyone. I, {me}, am grateful to have you as a close friend.",
+        "I, {me}, can be myself around you, {you}. You listen, you care, and that means a lot to me.",
+        "{you}, you're one of the people I turn to first. Thank you for always showing up. - {me}"
+      ],
+      tl: [
+        "{you}, pinagkakatiwalaan kita sa mga bagay na hindi ko sinasabi kahit kanino. Ako si {me}, at nagpapasalamat akong malapit kitang kaibigan.",
+        "Ako si {me}, nagagawa kong maging totoo sa harap mo, {you}. Nakikinig ka at nagmamalasakit, at malaking bagay iyon sa akin.",
+        "{you}, isa ka sa mga una kong nilalapitan. Salamat sa palagi mong pagdating. - {me}"
+      ]
+    }
+  },
+  {
+    min: 61, max: 70, color: "#ffb347",
+    name: { en: "Best friend / BFF", tl: "Best friend / BFF" },
+    msgs: {
+      en: [
+        "{you}, you're my best friend. I, {me}, can't imagine my days without your jokes, advice, and company.",
+        "I, {me}, would choose you, {you}, again and again. Best friends like you are rare.",
+        "BFF, {you}! Through the good days and the bad ones, I'm on your side. - {me}"
+      ],
+      tl: [
+        "{you}, ikaw ang best friend ko. Ako si {me}, at hindi ko maisip ang mga araw ko nang wala ang mga biro, payo, at samahan mo.",
+        "Ako si {me}, paulit-ulit kitang pipiliin, {you}. Bihira ang kagaya mong best friend.",
+        "BFF, {you}! Sa masasaya at mahihirap na araw, nasa tabi mo ako. - {me}"
+      ]
+    }
+  },
+  {
+    min: 71, max: 80, color: "#ff8fab",
+    name: { en: "More than friends", tl: "Higit pa sa kaibigan" },
+    note: {
+      en: "Not sure what you feel? That's okay. Take your time, and talk openly with them when you're ready.",
+      tl: "Hindi ka sigurado sa nararamdaman mo? Okay lang iyon. Dahan-dahan lang, at kausapin sila nang bukas kapag handa ka na."
+    },
+    msgs: {
+      en: [
+        "{you}, I don't know exactly what we are, but you feel like more than a friend to me. I, {me}, think about that a lot.",
+        "I, {me}, get nervous and happy when I'm with you, {you}. I'm not sure what to call this yet, but it's special.",
+        "{you}, maybe we're stuck between friends and something more. I'm not rushing it, I just want to be honest. - {me}"
+      ],
+      tl: [
+        "{you}, hindi ko alam kung ano talaga tayo, pero parang higit pa sa kaibigan ang tingin ko sa iyo. Ako si {me}, at madalas ko itong naiisip.",
+        "Ako si {me}, kinakabahan at masaya ako kapag kasama kita, {you}. Hindi ko pa alam kung ano ang itatawag dito, pero espesyal ito.",
+        "{you}, baka nasa pagitan tayo ng magkaibigan at higit pa. Hindi ako nagmamadali, gusto ko lang maging tapat. - {me}"
+      ]
+    }
+  },
+  {
+    min: 81, max: 90, color: "#ff5c8a",
+    name: { en: "Falling for you", tl: "Nahuhulog sa iyo" },
+    msgs: {
+      en: [
+        "{you}, my heart gets a little louder when you're near. I, {me}, think I'm starting to fall for you.",
+        "I, {me}, catch myself smiling at your messages, {you}. I think this is more than a crush for me.",
+        "{you}, I want to know you even more. If you feel the same way, I'd love to see where this goes. - {me}"
+      ],
+      tl: [
+        "{you}, lumalakas ang tibok ng puso ko kapag malapit ka. Ako si {me}, at sa tingin ko ay nahuhulog na ako sa iyo.",
+        "Ako si {me}, napapangiti ako sa mga mensahe mo, {you}. Sa tingin ko, higit pa ito sa simpleng crush para sa akin.",
+        "{you}, gusto pa kitang makilala nang mas malalim. Kung ganoon din ang nararamdaman mo, gusto kong makita kung saan ito patungo. - {me}"
+      ]
+    }
+  },
+  {
+    min: 91, max: 100, color: "#ff3d6e",
+    name: { en: "Lovers", tl: "Magkasintahan" },
+    msgs: {
+      en: [
+        "I, {me}, am in love with you, {you}. Being with you feels like home.",
+        "{you}, you're the person I want beside me on my good days and my hard days. I love you. - {me}",
+        "I, {me}, choose you, {you}, today and every day. Thank you for being my person."
+      ],
+      tl: [
+        "Ako si {me}, mahal kita, {you}. Parang tahanan ang pakiramdam kapag kasama kita.",
+        "{you}, ikaw ang taong gusto kong makasama sa masasaya at mahihirap kong araw. Mahal kita. - {me}",
+        "Ako si {me}, pipiliin kita, {you}, ngayon at araw-araw. Salamat sa pagiging mahalagang bahagi ng buhay ko."
+      ]
+    }
+  }
+];
+// LEVELS END
+
+// ===== 3. STATE (the data the page remembers) =====
+let value = 0;
+let lang = "en";
+
+// ===== 4. GRAB THE ELEMENTS =====
+const senderInput = document.getElementById("senderName");
+const recipientInput = document.getElementById("recipientName");
+const slider = document.getElementById("slider");
+const numberBox = document.getElementById("numberBox");
+const langSelects = document.querySelectorAll(".lang-select");
+const introScreen = document.getElementById("introScreen");
+const meterScreen = document.getElementById("meterScreen");
+const card = document.getElementById("card");
+const cardNames = document.getElementById("cardNames");
+const fill = document.getElementById("fill");
+const valueShow = document.getElementById("valueShow");
+const levelName = document.getElementById("levelName");
+const messageEl = document.getElementById("message");
+const noteEl = document.getElementById("note");
+const saveBtn = document.getElementById("saveBtn");
+const shareBtn = document.getElementById("shareBtn");
+
+// ===== 5. HELPER FUNCTIONS =====
+function clamp(n) {
+  return Math.max(-100, Math.min(100, n));
+}
+
+function me() {
+  return senderInput.value.trim() || UI[lang].defMe;
+}
+function you() {
+  return recipientInput.value.trim() || UI[lang].defYou;
+}
+
+function findLevel(v) {
+  return LEVELS.find(function (lvl) {
+    return v >= lvl.min && v <= lvl.max;
+  });
+}
+
+// Picks a different message depending on WHERE the value sits inside the level's range
+function getMessage(lvl, v) {
+  const list = lvl.msgs[lang];
+  const size = lvl.max - lvl.min + 1;
+  let i = Math.floor(((v - lvl.min) / size) * list.length);
+  i = Math.min(list.length - 1, i);
+  return list[i].replace(/\{me\}/g, me()).replace(/\{you\}/g, you());
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem("feelingsMeter", JSON.stringify({
+      me: senderInput.value, you: recipientInput.value, value: value, lang: lang
+    }));
+  } catch (e) { /* storage blocked: ignore */ }
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem("feelingsMeter");
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    senderInput.value = s.me || "";
+    recipientInput.value = s.you || "";
+    if (typeof s.value === "number") value = clamp(Math.round(s.value));
+    if (s.lang === "en" || s.lang === "tl") lang = s.lang;
+  } catch (e) { /* bad data: ignore */ }
+}
+
+// ===== 6. DRAW THE PAGE =====
+function render() {
+  const lvl = findLevel(value);
+
+  document.documentElement.style.setProperty("--level", lvl.color);
+
+  valueShow.textContent = value > 0 ? "+" + value : String(value);
+  levelName.textContent = lvl.name[lang];
+  cardNames.textContent = me() + " \u2192 " + you();
+  messageEl.textContent = getMessage(lvl, value);
+
+  if (lvl.note) {
+    noteEl.textContent = lvl.note[lang];
+    noteEl.hidden = false;
+  } else {
+    noteEl.hidden = true;
+  }
+
+  // The bar grows UP from the middle for positive, DOWN for negative
+  if (value >= 0) {
+    fill.style.top = "auto";
+    fill.style.bottom = "50%";
+  } else {
+    fill.style.bottom = "auto";
+    fill.style.top = "50%";
+  }
+  fill.style.height = Math.abs(value) / 2 + "%";
+
+  saveSettings();
+}
+
+// The ONE function that keeps slider, number box, and display in sync
+function setValue(n) {
+  value = clamp(Math.round(n));
+  slider.value = value;
+  numberBox.value = value;
+  render();
+}
+
+function applyLanguage() {
+  document.documentElement.lang = lang;
+  langSelects.forEach(function (sel) { sel.value = lang; });
+  document.querySelectorAll("[data-i18n]").forEach(function (el) {
+    el.textContent = UI[lang][el.dataset.i18n];
+  });
+  document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
+    el.placeholder = UI[lang][el.dataset.i18nPh];
+  });
+  render();
+}
+
+// ===== 7. EVENTS =====
+slider.addEventListener("input", function () {
+  setValue(Number(slider.value));
+});
+
+numberBox.addEventListener("input", function () {
+  if (numberBox.value === "") return;           // empty or just "-" while typing
+  const n = Number(numberBox.value);
+  if (Number.isNaN(n)) return;
+  setValue(n);
+});
+numberBox.addEventListener("blur", function () {
+  numberBox.value = value;                      // fix an empty box when leaving it
+});
+
+document.getElementById("minus").addEventListener("click", function () { setValue(value - 1); });
+document.getElementById("plus").addEventListener("click", function () { setValue(value + 1); });
+
+senderInput.addEventListener("input", render);
+recipientInput.addEventListener("input", render);
+
+// Both language menus (screen 1 and screen 2) change the same language
+langSelects.forEach(function (sel) {
+  sel.addEventListener("change", function () {
+    lang = sel.value;
+    applyLanguage();
+  });
+});
+
+// "Okay" button: leave screen 1, show screen 2
+document.getElementById("okBtn").addEventListener("click", function () {
+  introScreen.hidden = true;
+  meterScreen.hidden = false;
+  meterScreen.classList.add("screen-in");
+  window.scrollTo(0, 0);
+});
+
+// Floating hearts on screen 1 (random position, size, and speed)
+(function makeHearts() {
+  const box = document.getElementById("hearts");
+  const emojis = ["\uD83D\uDC97", "\uD83D\uDC95", "\uD83D\uDC96", "\uD83D\uDC98", "\uD83E\uDD0D"];
+  for (let i = 0; i < 16; i++) {
+    const h = document.createElement("span");
+    h.className = "heart";
+    h.textContent = emojis[i % emojis.length];
+    h.style.left = Math.random() * 100 + "%";
+    h.style.fontSize = 14 + Math.random() * 22 + "px";
+    h.style.animationDuration = 7 + Math.random() * 7 + "s";
+    h.style.animationDelay = -Math.random() * 12 + "s";   // negative = already floating at start
+    box.appendChild(h);
+  }
+})();
+
+// ===== 8. SAVE AS IMAGE (drawn with canvas, no library needed) =====
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapLines(ctx, text, maxWidth) {
+  const words = text.split(" ");
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function fitFont(ctx, text, weight, startSize, maxWidth) {
+  let size = startSize;
+  ctx.font = weight + " " + size + "px system-ui, sans-serif";
+  while (ctx.measureText(text).width > maxWidth && size > 20) {
+    size -= 2;
+    ctx.font = weight + " " + size + "px system-ui, sans-serif";
+  }
+}
+
+function drawCard() {
+  const W = 1080, H = 1350;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const lvl = findLevel(value);
+
+  // background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#0b1030");
+  bg.addColorStop(1, "#2a1f7a");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // panel
+  roundRectPath(ctx, 50, 50, W - 100, H - 100, 48);
+  ctx.fillStyle = "rgba(255,255,255,0.06)";
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = lvl.color;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+
+  // title
+  ctx.fillStyle = "#9aa3d1";
+  ctx.font = "600 34px system-ui, sans-serif";
+  ctx.fillText(UI[lang].cardTitle.toUpperCase(), W / 2, 135);
+
+  // names
+  const namesText = me() + " \u2192 " + you();
+  ctx.fillStyle = "#eef0ff";
+  fitFont(ctx, namesText, "700", 56, 880);
+  ctx.fillText(namesText, W / 2, 215);
+
+  // meter
+  const mx = 180, my = 290, mw = 100, mh = 520;
+  const cy = my + mh / 2;
+  ctx.save();
+  roundRectPath(ctx, mx, my, mw, mh, 50);
+  ctx.fillStyle = "rgba(255,255,255,0.10)";
+  ctx.fill();
+  ctx.clip();
+  const barH = (Math.abs(value) / 100) * (mh / 2);
+  ctx.fillStyle = lvl.color;
+  if (value >= 0) ctx.fillRect(mx, cy - barH, mw, barH);
+  else ctx.fillRect(mx, cy, mw, barH);
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fillRect(mx, cy - 2, mw, 4);
+  ctx.restore();
+
+  // scale labels
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#9aa3d1";
+  ctx.font = "500 28px system-ui, sans-serif";
+  ctx.fillText("+100", mx - 18, my + 24);
+  ctx.fillText("0", mx - 18, cy + 10);
+  ctx.fillText("-100", mx - 18, my + mh - 6);
+
+  // value + level name
+  ctx.textAlign = "left";
+  ctx.fillStyle = lvl.color;
+  ctx.font = "800 150px system-ui, sans-serif";
+  ctx.fillText(value > 0 ? "+" + value : String(value), mx + mw + 60, cy + 10);
+  ctx.fillStyle = "#eef0ff";
+  const nameText = lvl.name[lang];
+  fitFont(ctx, nameText, "700", 54, W - (mx + mw + 60) - 90);
+  ctx.fillText(nameText, mx + mw + 60, cy + 90);
+
+  // message box
+  const bx = 90, by = 860, bw = 900, bh = 370, pad = 40;
+  roundRectPath(ctx, bx, by, bw, bh, 36);
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.fill();
+
+  const msg = getMessage(lvl, value);
+  ctx.fillStyle = "#eef0ff";
+  let size, lines, lh;
+  for (size = 40; size >= 24; size -= 2) {
+    ctx.font = "500 " + size + "px system-ui, sans-serif";
+    lines = wrapLines(ctx, msg, bw - pad * 2);
+    lh = size * 1.4;
+    if (lines.length * lh <= bh - pad * 2) break;
+  }
+  lines.forEach(function (line, i) {
+    ctx.fillText(line, bx + pad, by + pad + size + i * lh);
+  });
+
+  // footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#6f77b0";
+  ctx.font = "500 28px system-ui, sans-serif";
+  ctx.fillText("Feelings Meter", W / 2, 1280);
+
+  return canvas;
+}
+
+function downloadBlob(blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "closeness-meter.png";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+}
+
+saveBtn.addEventListener("click", function () {
+  drawCard().toBlob(downloadBlob, "image/png");
+});
+
+// The Share button only appears if the browser supports sharing
+if (navigator.share) shareBtn.hidden = false;
+
+shareBtn.addEventListener("click", function () {
+  drawCard().toBlob(function (blob) {
+    const file = new File([blob], "closeness-meter.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: UI[lang].title }).catch(function () {});
+    } else {
+      downloadBlob(blob);
+    }
+  }, "image/png");
+});
+
+// ===== 9. START =====
+loadSettings();
+slider.value = value;
+numberBox.value = value;
+applyLanguage();
+</script>
+</body>
+</html>
