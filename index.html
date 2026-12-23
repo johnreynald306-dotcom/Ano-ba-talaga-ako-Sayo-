@@ -13,6 +13,9 @@
   --level: #9aa7c0;          /* JavaScript changes this color for every level */
   --text: #eef0ff;
   --muted: #9aa3d1;
+  --bg-top: rgb(16, 20, 52);       /* JavaScript changes these three */
+  --bg-bottom: rgb(40, 38, 92);    /* so the background follows the meter */
+  --glow: rgba(255, 120, 170, 0);
 }
 
 body {
@@ -21,11 +24,28 @@ body {
   padding: 16px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
-  background: radial-gradient(circle at 20% 0%, #2a1f7a 0%, #0b1030 60%);
+  background:
+    radial-gradient(circle at 50% 0%, var(--glow) 0%, transparent 65%),
+    linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
   background-attachment: fixed;
 }
 
-.app { max-width: 460px; margin: 0 auto; }
+.app { position: relative; z-index: 1; max-width: 460px; margin: 0 auto; overflow-anchor: none; }
+
+/* Mood layer: floating hearts (sweet) or falling rain (dull) behind the card */
+.mood { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.particle { position: absolute; opacity: 0; }
+.particle.heart-p { bottom: -40px; animation: floatUp linear infinite; }
+.particle.rain-p {
+  top: -40px; width: 2px; border-radius: 2px;
+  background: linear-gradient(transparent, rgba(170, 185, 215, 0.75));
+  animation: rainFall linear infinite;
+}
+@keyframes rainFall {
+  0%   { transform: translateY(0); opacity: 0; }
+  10%  { opacity: 0.8; }
+  100% { transform: translateY(110vh); opacity: 0.5; }
+}
 
 /* ===== 2. HEADER ===== */
 header {
@@ -156,6 +176,42 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
 
 @media (min-width: 600px) { body { padding: 32px; } }
 
+/* ===== 6b. EDIT MESSAGE ===== */
+.edit-row { text-align: center; margin-top: 8px; }
+.link-btn {
+  font: inherit; font-size: 0.9rem; color: var(--muted);
+  background: none; border: none; padding: 8px 12px;
+  text-decoration: underline; cursor: pointer;
+}
+.modal {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(5, 6, 20, 0.72);
+}
+.modal-box {
+  width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto;
+  padding: 18px; text-align: center;
+  background: #1b1a45; border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.modal-box h3 { margin: 0 0 6px; }
+.modal-hint { margin: 0 0 10px; font-size: 0.85rem; color: var(--muted); }
+.modal-hint.small { margin: 4px 0 0; font-size: 0.75rem; }
+.modal-box textarea {
+  width: 100%; font: inherit; color: var(--text); line-height: 1.5;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 12px; padding: 10px 12px; resize: vertical;
+}
+.ins-row { display: flex; gap: 8px; margin: 10px 0 14px; justify-content: center; }
+.chip {
+  font: inherit; font-size: 0.85rem; color: var(--text);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px; padding: 8px 14px; cursor: pointer;
+}
+.modal-actions { display: flex; gap: 10px; }
+
 /* ===== 7. SCREEN SWITCHING ===== */
 [hidden] { display: none !important; }
 .screen-in { animation: fadeUp 0.6s ease both; }
@@ -243,16 +299,19 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .heart, .qmark, .em, .intro-btn, .screen-in { animation: none; }
+  .heart, .qmark, .em, .intro-btn, .screen-in, .particle { animation: none; }
 }
 </style>
 </head>
 
 <body>
 
+<div class="mood" id="mood" aria-hidden="true"></div>
+
 <!-- ===== SCREEN 1: INTRO ===== -->
 <section class="intro" id="introScreen">
   <select class="lang-select" aria-label="Language">
+    <option value="tgl">Taglish</option>
     <option value="en">English</option>
     <option value="tl">Filipino</option>
   </select>
@@ -282,7 +341,8 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
       <p class="sub" data-i18n="sub">How close do you feel to someone?</p>
     </div>
     <select class="lang-select" aria-label="Language">
-      <option value="en">English</option>
+      <option value="tgl">Taglish</option>
+    <option value="en">English</option>
       <option value="tl">Filipino</option>
     </select>
   </header>
@@ -312,8 +372,12 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
     </div>
 
     <p class="message" id="message"></p>
-    <p class="note" id="note" hidden></p>
+    <p class="note" id="note"></p>
   </section>
+
+  <div class="edit-row">
+    <button type="button" class="link-btn" id="editBtn" data-i18n="editBtn">&#9999;&#65039; Edit message</button>
+  </div>
 
   <section class="controls">
     <label for="slider" class="sr" style="display:block;margin-bottom:8px;color:var(--muted);font-size:0.9rem" data-i18n="sliderLabel">How close? (-100 to 100)</label>
@@ -336,6 +400,25 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
   <footer>Feelings Meter</footer>
 </main>
 
+<!-- ===== EDIT MESSAGE POP-UP ===== -->
+<div class="modal" id="editModal" hidden role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  <div class="modal-box">
+    <h3 id="editTitle" data-i18n="editTitle">Edit this message</h3>
+    <p class="modal-hint" data-i18n="editHint">Use {me} for your name and {you} for their name.</p>
+    <textarea id="editText" rows="6" maxlength="300"></textarea>
+    <div class="ins-row">
+      <button type="button" class="chip" id="insMe" data-i18n="insMe">+ Your name</button>
+      <button type="button" class="chip" id="insYou" data-i18n="insYou">+ Their name</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="editSave" data-i18n="saveEdit">Save</button>
+      <button type="button" class="btn secondary" id="editCancel" data-i18n="cancelEdit">Cancel</button>
+    </div>
+    <button type="button" class="link-btn" id="editReset" data-i18n="resetEdit">Reset to original</button>
+    <p class="modal-hint small" data-i18n="editStore">Edits are saved on this device only.</p>
+  </div>
+</div>
+
 <script>
 // ===== 1. TEXT FOR THE INTERFACE (English + Filipino) =====
 const UI = {
@@ -349,7 +432,13 @@ const UI = {
     defMe: "[your name]", defYou: "[their name]",
     introTitle: "What am I really to you?",
     introSub: "Not sure what you feel? Let's find out together.",
-    introBtn: "Okay"
+    introBtn: "Okay",
+    editBtn: "\u270F\uFE0F Edit message",
+    editTitle: "Edit this message",
+    editHint: "Use {me} for your name and {you} for their name.",
+    insMe: "+ Your name", insYou: "+ Their name",
+    saveEdit: "Save", cancelEdit: "Cancel", resetEdit: "Reset to original",
+    editStore: "Edits are saved on this device only."
   },
   tl: {
     title: "Sukatan ng Lapit", sub: "Gaano ka kalapit sa isang tao?",
@@ -361,7 +450,31 @@ const UI = {
     defMe: "[pangalan mo]", defYou: "[pangalan niya]",
     introTitle: "Ano ba talaga ako sa'yo?",
     introSub: "Hindi sigurado sa nararamdaman mo? Alamin natin nang sabay.",
-    introBtn: "Okay"
+    introBtn: "Okay",
+    editBtn: "\u270F\uFE0F I-edit ang mensahe",
+    editTitle: "I-edit ang mensaheng ito",
+    editHint: "Gamitin ang {me} para sa pangalan mo at {you} para sa pangalan niya.",
+    insMe: "+ Pangalan mo", insYou: "+ Pangalan niya",
+    saveEdit: "I-save", cancelEdit: "Kanselahin", resetEdit: "Ibalik sa orihinal",
+    editStore: "Nase-save lang ito sa device na ito."
+  },
+  tgl: {
+    title: "Sukatan ng Lapit", sub: "Gaano ka kalapit sa isang tao?",
+    yourName: "Pangalan mo", theirName: "Pangalan niya",
+    phYou: "I-type ang pangalan mo", phThem: "I-type ang pangalan niya",
+    cardTitle: "Sukatan ng Lapit",
+    sliderLabel: "Gaano kalapit? (-100 hanggang 100)", numberLabel: "Eksaktong numero",
+    save: "I-save bilang Larawan", share: "I-share",
+    defMe: "[pangalan mo]", defYou: "[pangalan niya]",
+    introTitle: "Ano ba talaga ako sa'yo?",
+    introSub: "Hindi sigurado sa nararamdaman mo? Alamin natin nang sabay.",
+    introBtn: "Okay",
+    editBtn: "\u270F\uFE0F I-edit ang mensahe",
+    editTitle: "I-edit ang mensaheng ito",
+    editHint: "Gamitin ang {me} para sa pangalan mo at {you} para sa pangalan niya.",
+    insMe: "+ Pangalan mo", insYou: "+ Pangalan niya",
+    saveEdit: "I-save", cancelEdit: "Kanselahin", resetEdit: "Ibalik sa orihinal",
+    editStore: "Nase-save lang ito sa device na ito."
   }
 };
 
@@ -371,7 +484,7 @@ const UI = {
 const LEVELS = [
   {
     min: -100, max: -61, color: "#5b4bb7",
-    name: { en: "Cut off", tl: "Putol na" },
+    name: { en: "Cut off", tl: "Putol na", tgl: "Putol na" },
     msgs: {
       en: [
         "I, {me}, have closed this chapter with you, {you}. It hurt, but I'm learning to let go and grow from it.",
@@ -382,12 +495,17 @@ const LEVELS = [
         "Ako si {me}, at tinatapos ko na ang kabanata natin, {you}. Masakit, pero natututo na akong bumitaw at lumago.",
         "{you}, mas mabuting magkalayo muna tayo. Hindi ako galit, kailangan ko lang ng espasyo para maghilom. - {me}",
         "{you}, parang tapos na ang lahat sa pagitan natin sa ngayon, at pinipili ko ang kapayapaan. Mabuti pa rin ang hangad ko sa iyo. - {me}"
+      ],
+      tgl: [
+        "Ako si {me}, at tinatapos ko na ang kabanata natin, {you}. Masakit, pero natututo na akong bumitaw at lumago.",
+        "{you}, mas mabuting magkalayo muna tayo. Hindi ako galit, kailangan ko lang ng espasyo para maghilom. - {me}",
+        "{you}, parang tapos na ang lahat sa pagitan natin sa ngayon, at pinipili ko ang kapayapaan. Mabuti pa rin ang hangad ko sa iyo. - {me}"
       ]
     }
   },
   {
     min: -60, max: -31, color: "#6b7fd7",
-    name: { en: "Strained", tl: "Magulo ang samahan" },
+    name: { en: "Strained", tl: "Magulo ang samahan", tgl: "Magulo ang samahan" },
     msgs: {
       en: [
         "I, {me}, find it hard to be around you, {you}, lately. Something between us feels broken, and I don't know how to fix it yet.",
@@ -398,12 +516,17 @@ const LEVELS = [
         "Ako si {me}, {you}, at nahihirapan akong makasama ka nitong mga nakaraan. Parang may nasira sa atin, at hindi ko pa alam kung paano ito aayusin.",
         "{you}, naging mahirap ang pinagdaanan natin. Hindi ako sumusuko sa katapatan, pero kailangan ng pagbabago bago tayo muling mapalapit. - {me}",
         "{you}, namimiss ko ang dati nating samahan. Mabigat ngayon, pero baka makatulong ang mahinahong usapan. - {me}"
+      ],
+      tgl: [
+        "Ako si {me}, {you}, at nahihirapan akong makasama ka nitong mga nakaraan. Parang may nasira sa atin, at hindi ko pa alam kung paano ito aayusin.",
+        "{you}, naging mahirap ang pinagdaanan natin. Hindi ako sumusuko sa katapatan, pero kailangan ng pagbabago bago tayo muling mapalapit. - {me}",
+        "{you}, namimiss ko ang dati nating samahan. Mabigat ngayon, pero baka makatulong ang mahinahong usapan. - {me}"
       ]
     }
   },
   {
     min: -30, max: -1, color: "#7aa2e3",
-    name: { en: "Distant / Awkward", tl: "Malayo / Nakakailang" },
+    name: { en: "Distant / Awkward", tl: "Malayo / Nakakailang", tgl: "Malayo / Nakakailang" },
     msgs: {
       en: [
         "{you}, we've drifted apart, and it feels a little awkward. I, {me}, don't mind saying hi if you don't.",
@@ -414,24 +537,32 @@ const LEVELS = [
         "{you}, medyo nagkalayo na tayo at nakakailang. Ako si {me}, okay lang akong bumati kung okay rin sa iyo.",
         "Ako si {me}, hindi pa ako ganoon kalapit sa iyo ngayon, {you}. Hindi ito malaking problema, tahimik lang na distansya.",
         "{you}, medyo kakaiba ang pakiramdam natin sa isa't isa, pero kaya itong paluwagin ng isang magaan na kwentuhan. - {me}"
+      ],
+      tgl: [
+        "{you}, medyo nagkalayo na tayo at nakakailang. Ako si {me}, okay lang akong bumati kung okay rin sa iyo.",
+        "Ako si {me}, hindi pa ako ganoon kalapit sa iyo ngayon, {you}. Hindi ito malaking problema, tahimik lang na distansya.",
+        "{you}, medyo kakaiba ang pakiramdam natin sa isa't isa, pero kaya itong paluwagin ng isang magaan na kwentuhan. - {me}"
       ]
     }
   },
   {
     min: 0, max: 0, color: "#9aa7c0",
-    name: { en: "Blank slate", tl: "Blangko" },
+    name: { en: "Blank slate", tl: "Blangko", tgl: "Blangko" },
     msgs: {
       en: [
         "I, {me}, honestly feel nothing in either direction about you, {you}. We're a blank page. Maybe time will write something."
       ],
       tl: [
         "Ako si {me}, wala akong nararamdaman sa kahit anong direksyon tungkol sa iyo, {you}. Blangkong pahina pa tayo. Baka may isulat ang panahon."
+      ],
+      tgl: [
+        "Ako si {me}, wala akong nararamdaman sa kahit anong direksyon tungkol sa iyo, {you}. Blangkong pahina pa tayo. Baka may isulat ang panahon."
       ]
     }
   },
   {
     min: 1, max: 15, color: "#8fb8c9",
-    name: { en: "Stranger", tl: "Estranghero" },
+    name: { en: "Stranger", tl: "Estranghero", tgl: "Estranghero" },
     msgs: {
       en: [
         "{you}, I don't really know you yet. I'm {me}, and I'm just glad our paths crossed.",
@@ -442,12 +573,17 @@ const LEVELS = [
         "{you}, hindi pa kita masyadong kilala. Ako si {me}, at masaya lang akong nagtagpo ang landas natin.",
         "Ako si {me}, estranghero ka pa rin sa akin, {you}, pero napapansin ko na ang maliliit mong bagay. Simula na ito.",
         "Estranghero pa rin tayo sa isa't isa, {you}, pero unti-unti na kitang nakikilala. Sana mas makilala pa natin ang isa't isa. - {me}"
+      ],
+      tgl: [
+        "{you}, hindi pa kita masyadong kilala. Ako si {me}, at masaya lang akong nagtagpo ang landas natin.",
+        "Ako si {me}, estranghero ka pa rin sa akin, {you}, pero napapansin ko na ang maliliit mong bagay. Simula na ito.",
+        "Estranghero pa rin tayo sa isa't isa, {you}, pero unti-unti na kitang nakikilala. Sana mas makilala pa natin ang isa't isa. - {me}"
       ]
     }
   },
   {
     min: 16, max: 30, color: "#6fcfc0",
-    name: { en: "Acquaintance", tl: "Kakilala" },
+    name: { en: "Acquaintance", tl: "Kakilala", tgl: "Kakilala" },
     msgs: {
       en: [
         "{you}, I know your name and a few small things about you. I, {me}, think you seem like a nice person.",
@@ -458,12 +594,17 @@ const LEVELS = [
         "{you}, alam ko na ang pangalan mo at ilang maliliit na bagay tungkol sa iyo. Ako si {me}, at mukha kang mabait.",
         "Ako si {me}, nag-eenjoy ako sa mga maiikling kwentuhan natin, {you}. Hindi pa tayo malapit, pero masaya akong nakikita ka.",
         "{you}, hindi ka na estranghero sa akin. Gusto kong marinig balang araw ang kwento mo. - {me}"
+      ],
+      tgl: [
+        "{you}, alam ko na ang pangalan mo at ilang maliliit na bagay tungkol sa iyo. Ako si {me}, at mukha kang mabait.",
+        "Ako si {me}, nag-eenjoy ako sa mga maiikling kwentuhan natin, {you}. Hindi pa tayo malapit, pero masaya akong nakikita ka.",
+        "{you}, hindi ka na estranghero sa akin. Gusto kong marinig balang araw ang kwento mo. - {me}"
       ]
     }
   },
   {
     min: 31, max: 45, color: "#8be28a",
-    name: { en: "Friend", tl: "Kaibigan" },
+    name: { en: "Friend", tl: "Kaibigan", tgl: "Kaibigan" },
     msgs: {
       en: [
         "I, {me}, consider you, {you}, a friend. I feel comfortable around you, and I'm glad you're in my life.",
@@ -474,12 +615,17 @@ const LEVELS = [
         "Ako si {me}, kaibigan ang turing ko sa iyo, {you}. Komportable ako sa piling mo, at masaya akong nasa buhay kita.",
         "{you}, madali at masaya kang kausap. Ipinagmamalaki kong kaibigan kita. - {me}",
         "{you}, pinasasaya mo ang mga ordinaryo kong araw. Salamat sa pagiging tunay na kaibigan. - {me}"
+      ],
+      tgl: [
+        "Ako si {me}, kaibigan ang turing ko sa iyo, {you}. Komportable ako sa piling mo, at masaya akong nasa buhay kita.",
+        "{you}, madali at masaya kang kausap. Ipinagmamalaki kong kaibigan kita. - {me}",
+        "{you}, pinasasaya mo ang mga ordinaryo kong araw. Salamat sa pagiging tunay na kaibigan. - {me}"
       ]
     }
   },
   {
     min: 46, max: 60, color: "#f2d45c",
-    name: { en: "Close friend", tl: "Malapit na kaibigan" },
+    name: { en: "Close friend", tl: "Malapit na kaibigan", tgl: "Malapit na kaibigan" },
     msgs: {
       en: [
         "{you}, I trust you with things I don't tell everyone. I, {me}, am grateful to have you as a close friend.",
@@ -490,12 +636,17 @@ const LEVELS = [
         "{you}, pinagkakatiwalaan kita sa mga bagay na hindi ko sinasabi kahit kanino. Ako si {me}, at nagpapasalamat akong malapit kitang kaibigan.",
         "Ako si {me}, nagagawa kong maging totoo sa harap mo, {you}. Nakikinig ka at nagmamalasakit, at malaking bagay iyon sa akin.",
         "{you}, isa ka sa mga una kong nilalapitan. Salamat sa palagi mong pagdating. - {me}"
+      ],
+      tgl: [
+        "{you}, pinagkakatiwalaan kita sa mga bagay na hindi ko sinasabi kahit kanino. Ako si {me}, at nagpapasalamat akong malapit kitang kaibigan.",
+        "Ako si {me}, nagagawa kong maging totoo sa harap mo, {you}. Nakikinig ka at nagmamalasakit, at malaking bagay iyon sa akin.",
+        "{you}, isa ka sa mga una kong nilalapitan. Salamat sa palagi mong pagdating. - {me}"
       ]
     }
   },
   {
     min: 61, max: 70, color: "#ffb347",
-    name: { en: "Best friend / BFF", tl: "Best friend / BFF" },
+    name: { en: "Best friend / BFF", tl: "Best friend / BFF", tgl: "Best friend / BFF" },
     msgs: {
       en: [
         "{you}, you're my best friend. I, {me}, can't imagine my days without your jokes, advice, and company.",
@@ -506,15 +657,21 @@ const LEVELS = [
         "{you}, ikaw ang best friend ko. Ako si {me}, at hindi ko maisip ang mga araw ko nang wala ang mga biro, payo, at samahan mo.",
         "Ako si {me}, paulit-ulit kitang pipiliin, {you}. Bihira ang kagaya mong best friend.",
         "BFF, {you}! Sa masasaya at mahihirap na araw, nasa tabi mo ako. - {me}"
+      ],
+      tgl: [
+        "{you}, ikaw ang best friend ko. Ako si {me}, at hindi ko maisip ang mga araw ko nang wala ang mga biro, payo, at samahan mo.",
+        "Ako si {me}, paulit-ulit kitang pipiliin, {you}. Bihira ang kagaya mong best friend.",
+        "BFF, {you}! Sa masasaya at mahihirap na araw, nasa tabi mo ako. - {me}"
       ]
     }
   },
   {
     min: 71, max: 80, color: "#ff8fab",
-    name: { en: "More than friends", tl: "Higit pa sa kaibigan" },
+    name: { en: "More than friends", tl: "Higit pa sa kaibigan", tgl: "Higit pa sa kaibigan" },
     note: {
       en: "Not sure what you feel? That's okay. Take your time, and talk openly with them when you're ready.",
-      tl: "Hindi ka sigurado sa nararamdaman mo? Okay lang iyon. Dahan-dahan lang, at kausapin sila nang bukas kapag handa ka na."
+      tl: "Hindi ka sigurado sa nararamdaman mo? Okay lang iyon. Dahan-dahan lang, at kausapin sila nang bukas kapag handa ka na.",
+      tgl: "Hindi ka sigurado sa nararamdaman mo? Okay lang iyon. Dahan-dahan lang, at kausapin sila nang bukas kapag handa ka na."
     },
     msgs: {
       en: [
@@ -526,12 +683,17 @@ const LEVELS = [
         "{you}, hindi ko alam kung ano talaga tayo, pero parang higit pa sa kaibigan ang tingin ko sa iyo. Ako si {me}, at madalas ko itong naiisip.",
         "Ako si {me}, kinakabahan at masaya ako kapag kasama kita, {you}. Hindi ko pa alam kung ano ang itatawag dito, pero espesyal ito.",
         "{you}, baka nasa pagitan tayo ng magkaibigan at higit pa. Hindi ako nagmamadali, gusto ko lang maging tapat. - {me}"
+      ],
+      tgl: [
+        "{you}, hindi ko alam kung ano talaga tayo, pero parang higit pa sa kaibigan ang tingin ko sa iyo. Ako si {me}, at madalas ko itong naiisip.",
+        "Ako si {me}, kinakabahan at masaya ako kapag kasama kita, {you}. Hindi ko pa alam kung ano ang itatawag dito, pero espesyal ito.",
+        "{you}, baka nasa pagitan tayo ng magkaibigan at higit pa. Hindi ako nagmamadali, gusto ko lang maging tapat. - {me}"
       ]
     }
   },
   {
     min: 81, max: 90, color: "#ff5c8a",
-    name: { en: "Falling for you", tl: "Nahuhulog sa iyo" },
+    name: { en: "Falling for you", tl: "Nahuhulog sa iyo", tgl: "Nahuhulog sa iyo" },
     msgs: {
       en: [
         "{you}, my heart gets a little louder when you're near. I, {me}, think I'm starting to fall for you.",
@@ -542,12 +704,17 @@ const LEVELS = [
         "{you}, lumalakas ang tibok ng puso ko kapag malapit ka. Ako si {me}, at sa tingin ko ay nahuhulog na ako sa iyo.",
         "Ako si {me}, napapangiti ako sa mga mensahe mo, {you}. Sa tingin ko, higit pa ito sa simpleng crush para sa akin.",
         "{you}, gusto pa kitang makilala nang mas malalim. Kung ganoon din ang nararamdaman mo, gusto kong makita kung saan ito patungo. - {me}"
+      ],
+      tgl: [
+        "{you}, lumalakas ang tibok ng puso ko kapag malapit ka. Ako si {me}, at sa tingin ko ay nahuhulog na ako sa iyo.",
+        "Ako si {me}, napapangiti ako sa mga mensahe mo, {you}. Sa tingin ko, higit pa ito sa simpleng crush para sa akin.",
+        "{you}, gusto pa kitang makilala nang mas malalim. Kung ganoon din ang nararamdaman mo, gusto kong makita kung saan ito patungo. - {me}"
       ]
     }
   },
   {
     min: 91, max: 100, color: "#ff3d6e",
-    name: { en: "Lovers", tl: "Magkasintahan" },
+    name: { en: "Lovers", tl: "Magkasintahan", tgl: "Magkasintahan" },
     msgs: {
       en: [
         "I, {me}, am in love with you, {you}. Being with you feels like home.",
@@ -555,6 +722,11 @@ const LEVELS = [
         "I, {me}, choose you, {you}, today and every day. Thank you for being my person."
       ],
       tl: [
+        "Ako si {me}, mahal kita, {you}. Parang tahanan ang pakiramdam kapag kasama kita.",
+        "{you}, ikaw ang taong gusto kong makasama sa masasaya at mahihirap kong araw. Mahal kita. - {me}",
+        "Ako si {me}, pipiliin kita, {you}, ngayon at araw-araw. Salamat sa pagiging mahalagang bahagi ng buhay ko."
+      ],
+      tgl: [
         "Ako si {me}, mahal kita, {you}. Parang tahanan ang pakiramdam kapag kasama kita.",
         "{you}, ikaw ang taong gusto kong makasama sa masasaya at mahihirap kong araw. Mahal kita. - {me}",
         "Ako si {me}, pipiliin kita, {you}, ngayon at araw-araw. Salamat sa pagiging mahalagang bahagi ng buhay ko."
@@ -566,7 +738,8 @@ const LEVELS = [
 
 // ===== 3. STATE (the data the page remembers) =====
 let value = 0;
-let lang = "en";
+let lang = "tgl";      // default language: Taglish
+let custom = {};       // messages edited by the user: custom[lang]["levelNumber-messageNumber"]
 
 // ===== 4. GRAB THE ELEMENTS =====
 const senderInput = document.getElementById("senderName");
@@ -604,19 +777,33 @@ function findLevel(v) {
   });
 }
 
-// Picks a different message depending on WHERE the value sits inside the level's range
-function getMessage(lvl, v) {
+// Which of the level's messages to show, depending on WHERE the value sits inside the range
+function messageIndex(lvl, v) {
   const list = lvl.msgs[lang];
   const size = lvl.max - lvl.min + 1;
-  let i = Math.floor(((v - lvl.min) / size) * list.length);
-  i = Math.min(list.length - 1, i);
-  return list[i].replace(/\{me\}/g, me()).replace(/\{you\}/g, you());
+  const i = Math.floor(((v - lvl.min) / size) * list.length);
+  return Math.min(list.length - 1, i);
+}
+
+// The message text before names are filled in: the user's edited version if there is one
+function rawMessage(lvl, mi) {
+  const key = LEVELS.indexOf(lvl) + "-" + mi;
+  const mine = custom[lang] && custom[lang][key];
+  return mine || lvl.msgs[lang][mi];
+}
+
+function fillNames(text) {
+  return text.replace(/\{me\}/g, me()).replace(/\{you\}/g, you());
+}
+
+function getMessage(lvl, v) {
+  return fillNames(rawMessage(lvl, messageIndex(lvl, v)));
 }
 
 function saveSettings() {
   try {
     localStorage.setItem("feelingsMeter", JSON.stringify({
-      me: senderInput.value, you: recipientInput.value, value: value, lang: lang
+      me: senderInput.value, you: recipientInput.value, value: value, lang: lang, custom: custom
     }));
   } catch (e) { /* storage blocked: ignore */ }
 }
@@ -629,13 +816,98 @@ function loadSettings() {
     senderInput.value = s.me || "";
     recipientInput.value = s.you || "";
     if (typeof s.value === "number") value = clamp(Math.round(s.value));
-    if (s.lang === "en" || s.lang === "tl") lang = s.lang;
+    if (s.lang === "tgl" || s.lang === "en" || s.lang === "tl") lang = s.lang;
+    if (s.custom && typeof s.custom === "object") custom = s.custom;
   } catch (e) { /* bad data: ignore */ }
+}
+
+// ===== 5b. BACKGROUND MOOD (dull when low, sweet when high) =====
+// Each stop = a meter value + the two background colors (red, green, blue) at that value
+const BG_STOPS = [
+  { v: -100, top: [22, 24, 30],   bottom: [40, 43, 52] },     // dull gray
+  { v: -50,  top: [28, 34, 56],   bottom: [52, 60, 86] },     // gloomy blue-gray
+  { v: 0,    top: [16, 20, 52],   bottom: [40, 38, 92] },     // calm navy
+  { v: 50,   top: [58, 30, 110],  bottom: [120, 52, 150] },   // warm purple
+  { v: 100,  top: [110, 24, 94],  bottom: [236, 84, 140] }    // sweet rose pink
+];
+
+function mixColor(a, b, t) {
+  return a.map(function (x, i) { return Math.round(x + (b[i] - x) * t); });
+}
+
+// Blends between the two nearest stops, so every value has its own color
+function bgFor(v) {
+  for (let i = 0; i < BG_STOPS.length - 1; i++) {
+    const a = BG_STOPS[i], b = BG_STOPS[i + 1];
+    if (v <= b.v) {
+      const t = (v - a.v) / (b.v - a.v);
+      return { top: mixColor(a.top, b.top, t), bottom: mixColor(a.bottom, b.bottom, t) };
+    }
+  }
+  const last = BG_STOPS[BG_STOPS.length - 1];
+  return { top: last.top, bottom: last.bottom };
+}
+
+function rgb(c) {
+  return "rgb(" + c.join(",") + ")";
+}
+
+const mood = document.getElementById("mood");
+const PARTICLES = 24;
+let moodMode = "none";
+
+function buildMood(mode) {
+  mood.innerHTML = "";
+  moodMode = mode;
+  if (mode === "none") return;
+  const hearts = ["\uD83D\uDC97", "\uD83D\uDC95", "\uD83D\uDC96", "\uD83D\uDC98"];
+  for (let i = 0; i < PARTICLES; i++) {
+    const p = document.createElement("span");
+    if (mode === "hearts") {
+      p.className = "particle heart-p";
+      p.textContent = hearts[i % hearts.length];
+      p.style.fontSize = 14 + Math.random() * 20 + "px";
+      p.style.animationDuration = 7 + Math.random() * 7 + "s";
+    } else {
+      p.className = "particle rain-p";
+      p.style.height = 14 + Math.random() * 16 + "px";
+      p.style.animationDuration = 1.1 + Math.random() * 1.4 + "s";
+    }
+    p.style.left = Math.random() * 100 + "%";
+    p.style.animationDelay = -Math.random() * 10 + "s";
+    mood.appendChild(p);
+  }
+}
+
+// More hearts as the value climbs above 30, more rain as it drops below 0
+function updateMood() {
+  let mode = "none";
+  let count = 0;
+  if (value >= 31) {
+    mode = "hearts";
+    count = Math.ceil(((value - 30) / 70) * PARTICLES);
+  } else if (value < 0) {
+    mode = "rain";
+    count = Math.ceil((Math.abs(value) / 100) * PARTICLES);
+  }
+  if (mode !== moodMode) buildMood(mode);
+  const kids = mood.children;
+  for (let i = 0; i < kids.length; i++) {
+    kids[i].hidden = i >= count;
+  }
 }
 
 // ===== 6. DRAW THE PAGE =====
 function render() {
   const lvl = findLevel(value);
+
+  const bg = bgFor(value);
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--bg-top", rgb(bg.top));
+  rootStyle.setProperty("--bg-bottom", rgb(bg.bottom));
+  const sweet = Math.max(0, (value - 30) / 70);
+  rootStyle.setProperty("--glow", "rgba(255,120,170," + (sweet * 0.55).toFixed(2) + ")");
+  updateMood();
 
   document.documentElement.style.setProperty("--level", lvl.color);
 
@@ -644,12 +916,8 @@ function render() {
   cardNames.textContent = me() + " \u2192 " + you();
   messageEl.textContent = getMessage(lvl, value);
 
-  if (lvl.note) {
-    noteEl.textContent = lvl.note[lang];
-    noteEl.hidden = false;
-  } else {
-    noteEl.hidden = true;
-  }
+  // The note box always keeps its space (see reserveHeights), so nothing jumps
+  noteEl.textContent = lvl.note ? lvl.note[lang] : "";
 
   // The bar grows UP from the middle for positive, DOWN for negative
   if (value >= 0) {
@@ -664,6 +932,37 @@ function render() {
   saveSettings();
 }
 
+// Stops the page from jumping: measures the TALLEST message and note
+// (in the current language and names) and reserves that much space,
+// so the buttons below never move when the message changes.
+function reserveHeights() {
+  if (meterScreen.hidden) return;              // can't measure a hidden screen
+  const oldMsg = messageEl.textContent;
+  const oldNote = noteEl.textContent;
+
+  messageEl.style.minHeight = "0px";
+  let maxMsg = 0;
+  LEVELS.forEach(function (lvl) {
+    lvl.msgs[lang].forEach(function (t, mi) {
+      messageEl.textContent = fillNames(rawMessage(lvl, mi));
+      maxMsg = Math.max(maxMsg, messageEl.offsetHeight);
+    });
+  });
+  messageEl.textContent = oldMsg;
+  messageEl.style.minHeight = maxMsg + "px";
+
+  noteEl.style.minHeight = "0px";
+  let maxNote = 0;
+  LEVELS.forEach(function (lvl) {
+    if (lvl.note) {
+      noteEl.textContent = lvl.note[lang];
+      maxNote = Math.max(maxNote, noteEl.offsetHeight);
+    }
+  });
+  noteEl.textContent = oldNote;
+  noteEl.style.minHeight = maxNote + "px";
+}
+
 // The ONE function that keeps slider, number box, and display in sync
 function setValue(n) {
   value = clamp(Math.round(n));
@@ -673,7 +972,7 @@ function setValue(n) {
 }
 
 function applyLanguage() {
-  document.documentElement.lang = lang;
+  document.documentElement.lang = lang === "en" ? "en" : "tl";
   langSelects.forEach(function (sel) { sel.value = lang; });
   document.querySelectorAll("[data-i18n]").forEach(function (el) {
     el.textContent = UI[lang][el.dataset.i18n];
@@ -681,6 +980,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-i18n-ph]").forEach(function (el) {
     el.placeholder = UI[lang][el.dataset.i18nPh];
   });
+  reserveHeights();
   render();
 }
 
@@ -702,8 +1002,14 @@ numberBox.addEventListener("blur", function () {
 document.getElementById("minus").addEventListener("click", function () { setValue(value - 1); });
 document.getElementById("plus").addEventListener("click", function () { setValue(value + 1); });
 
-senderInput.addEventListener("input", render);
-recipientInput.addEventListener("input", render);
+// Names change the message length, so measure again
+function onNameInput() {
+  reserveHeights();
+  render();
+}
+senderInput.addEventListener("input", onNameInput);
+recipientInput.addEventListener("input", onNameInput);
+window.addEventListener("resize", reserveHeights);
 
 // Both language menus (screen 1 and screen 2) change the same language
 langSelects.forEach(function (sel) {
@@ -718,6 +1024,7 @@ document.getElementById("okBtn").addEventListener("click", function () {
   introScreen.hidden = true;
   meterScreen.hidden = false;
   meterScreen.classList.add("screen-in");
+  reserveHeights();
   window.scrollTo(0, 0);
 });
 
@@ -736,6 +1043,71 @@ document.getElementById("okBtn").addEventListener("click", function () {
     box.appendChild(h);
   }
 })();
+
+// ===== 7b. EDIT MESSAGE =====
+const editModal = document.getElementById("editModal");
+const editText = document.getElementById("editText");
+
+function openEditor() {
+  const lvl = findLevel(value);
+  editText.value = rawMessage(lvl, messageIndex(lvl, value));
+  editModal.hidden = false;
+  editText.focus();
+}
+
+function closeEditor() {
+  editModal.hidden = true;
+}
+
+// Puts {me} or {you} where the cursor is
+function insertAtCursor(text) {
+  const start = editText.selectionStart;
+  const end = editText.selectionEnd;
+  editText.value = editText.value.slice(0, start) + text + editText.value.slice(end);
+  editText.focus();
+  editText.setSelectionRange(start + text.length, start + text.length);
+}
+
+function editKey() {
+  const lvl = findLevel(value);
+  const mi = messageIndex(lvl, value);
+  return { lvl: lvl, mi: mi, key: LEVELS.indexOf(lvl) + "-" + mi };
+}
+
+function saveEdit() {
+  const e = editKey();
+  const text = editText.value.trim();
+  if (!custom[lang]) custom[lang] = {};
+  if (text === "" || text === e.lvl.msgs[lang][e.mi]) {
+    delete custom[lang][e.key];            // empty or same as original = no edit
+  } else {
+    custom[lang][e.key] = text;
+  }
+  closeEditor();
+  reserveHeights();
+  render();
+}
+
+function resetEdit() {
+  const e = editKey();
+  if (custom[lang]) delete custom[lang][e.key];
+  closeEditor();
+  reserveHeights();
+  render();
+}
+
+document.getElementById("editBtn").addEventListener("click", openEditor);
+document.getElementById("editSave").addEventListener("click", saveEdit);
+document.getElementById("editCancel").addEventListener("click", closeEditor);
+document.getElementById("editReset").addEventListener("click", resetEdit);
+document.getElementById("insMe").addEventListener("click", function () { insertAtCursor("{me}"); });
+document.getElementById("insYou").addEventListener("click", function () { insertAtCursor("{you}"); });
+editModal.addEventListener("click", function (e) {
+  if (e.target === editModal) closeEditor();     // tap outside the box
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape") closeEditor();
+});
 
 // ===== 8. SAVE AS IMAGE (drawn with canvas, no library needed) =====
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -783,9 +1155,10 @@ function drawCard() {
   const lvl = findLevel(value);
 
   // background
+  const colors = bgFor(value);                 // same colors as the page background
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#0b1030");
-  bg.addColorStop(1, "#2a1f7a");
+  bg.addColorStop(0, rgb(colors.top));
+  bg.addColorStop(1, rgb(colors.bottom));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
