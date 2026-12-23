@@ -201,14 +201,7 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
   width: 100%; font: inherit; color: var(--text); line-height: 1.5;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px; padding: 10px 12px; resize: vertical;
-}
-.ins-row { display: flex; gap: 8px; margin: 10px 0 14px; justify-content: center; }
-.chip {
-  font: inherit; font-size: 0.85rem; color: var(--text);
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 999px; padding: 8px 14px; cursor: pointer;
+  border-radius: 12px; padding: 10px 12px; resize: vertical; margin-bottom: 14px;
 }
 .modal-actions { display: flex; gap: 10px; }
 
@@ -404,12 +397,8 @@ footer { margin: 20px 0 8px; text-align: center; font-size: 0.75rem; color: #6f7
 <div class="modal" id="editModal" hidden role="dialog" aria-modal="true" aria-labelledby="editTitle">
   <div class="modal-box">
     <h3 id="editTitle" data-i18n="editTitle">Edit this message</h3>
-    <p class="modal-hint" data-i18n="editHint">Use {me} for your name and {you} for their name.</p>
+    <p class="modal-hint" data-i18n="editHint">Type {me} where your name should appear, and {you} for their name.</p>
     <textarea id="editText" rows="6" maxlength="300"></textarea>
-    <div class="ins-row">
-      <button type="button" class="chip" id="insMe" data-i18n="insMe">+ Your name</button>
-      <button type="button" class="chip" id="insYou" data-i18n="insYou">+ Their name</button>
-    </div>
     <div class="modal-actions">
       <button type="button" class="btn" id="editSave" data-i18n="saveEdit">Save</button>
       <button type="button" class="btn secondary" id="editCancel" data-i18n="cancelEdit">Cancel</button>
@@ -435,8 +424,7 @@ const UI = {
     introBtn: "Okay",
     editBtn: "\u270F\uFE0F Edit message",
     editTitle: "Edit this message",
-    editHint: "Use {me} for your name and {you} for their name.",
-    insMe: "+ Your name", insYou: "+ Their name",
+    editHint: "Type {me} where your name should appear, and {you} for their name.",
     saveEdit: "Save", cancelEdit: "Cancel", resetEdit: "Reset to original",
     editStore: "Edits are saved on this device only."
   },
@@ -453,8 +441,7 @@ const UI = {
     introBtn: "Okay",
     editBtn: "\u270F\uFE0F I-edit ang mensahe",
     editTitle: "I-edit ang mensaheng ito",
-    editHint: "Gamitin ang {me} para sa pangalan mo at {you} para sa pangalan niya.",
-    insMe: "+ Pangalan mo", insYou: "+ Pangalan niya",
+    editHint: "I-type ang {me} kung saan dapat lumabas ang pangalan mo, at {you} para sa pangalan niya.",
     saveEdit: "I-save", cancelEdit: "Kanselahin", resetEdit: "Ibalik sa orihinal",
     editStore: "Nase-save lang ito sa device na ito."
   },
@@ -471,8 +458,7 @@ const UI = {
     introBtn: "Okay",
     editBtn: "\u270F\uFE0F I-edit ang mensahe",
     editTitle: "I-edit ang mensaheng ito",
-    editHint: "Gamitin ang {me} para sa pangalan mo at {you} para sa pangalan niya.",
-    insMe: "+ Pangalan mo", insYou: "+ Pangalan niya",
+    editHint: "I-type ang {me} kung saan dapat lumabas ang pangalan mo, at {you} para sa pangalan niya.",
     saveEdit: "I-save", cancelEdit: "Kanselahin", resetEdit: "Ibalik sa orihinal",
     editStore: "Nase-save lang ito sa device na ito."
   }
@@ -1059,15 +1045,6 @@ function closeEditor() {
   editModal.hidden = true;
 }
 
-// Puts {me} or {you} where the cursor is
-function insertAtCursor(text) {
-  const start = editText.selectionStart;
-  const end = editText.selectionEnd;
-  editText.value = editText.value.slice(0, start) + text + editText.value.slice(end);
-  editText.focus();
-  editText.setSelectionRange(start + text.length, start + text.length);
-}
-
 function editKey() {
   const lvl = findLevel(value);
   const mi = messageIndex(lvl, value);
@@ -1100,8 +1077,6 @@ document.getElementById("editBtn").addEventListener("click", openEditor);
 document.getElementById("editSave").addEventListener("click", saveEdit);
 document.getElementById("editCancel").addEventListener("click", closeEditor);
 document.getElementById("editReset").addEventListener("click", resetEdit);
-document.getElementById("insMe").addEventListener("click", function () { insertAtCursor("{me}"); });
-document.getElementById("insYou").addEventListener("click", function () { insertAtCursor("{you}"); });
 editModal.addEventListener("click", function (e) {
   if (e.target === editModal) closeEditor();     // tap outside the box
 });
@@ -1146,6 +1121,58 @@ function fitFont(ctx, text, weight, startSize, maxWidth) {
   }
 }
 
+// Draws the background decoration for the saved image:
+// hearts for sweet levels, rain for dull ones (same idea as the page background)
+function drawMood(ctx, W, H) {
+  // spots we keep clear so the text stays easy to read
+  const avoid = [
+    { x: 70,  y: 90,  w: 940, h: 150 },   // title + names
+    { x: 320, y: 400, w: 700, h: 300 },   // big number + level name
+    { x: 90,  y: 860, w: 900, h: 370 }    // message box
+  ];
+  function isClear(x, y) {
+    return !avoid.some(function (r) {
+      return x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+    });
+  }
+
+  ctx.save();
+  if (value >= 31) {
+    const hearts = ["\uD83D\uDC97", "\uD83D\uDC95", "\uD83D\uDC96", "\uD83D\uDC98"];
+    const count = Math.ceil(((value - 30) / 70) * 45);
+    ctx.textAlign = "center";
+    for (let i = 0; i < count; i++) {
+      const x = 60 + Math.random() * (W - 120);
+      const y = 60 + Math.random() * (H - 120);
+      if (!isClear(x, y)) continue;
+      ctx.globalAlpha = 0.4 + Math.random() * 0.5;
+      ctx.font = 30 + Math.random() * 50 + "px system-ui, sans-serif";
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((Math.random() - 0.5) * 0.8);
+      ctx.fillText(hearts[i % hearts.length], 0, 0);
+      ctx.restore();
+    }
+  } else if (value < 0) {
+    const count = Math.ceil((Math.abs(value) / 100) * 90);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgb(170,185,215)";
+    ctx.lineWidth = 4;
+    for (let i = 0; i < count; i++) {
+      const x = 40 + Math.random() * (W - 80);
+      const y = 40 + Math.random() * (H - 120);
+      if (!isClear(x, y)) continue;
+      const len = 40 + Math.random() * 70;
+      ctx.globalAlpha = 0.2 + Math.random() * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - len * 0.12, y + len);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawCard() {
   const W = 1080, H = 1350;
   const canvas = document.createElement("canvas");
@@ -1161,6 +1188,19 @@ function drawCard() {
   bg.addColorStop(1, rgb(colors.bottom));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
+
+  // pink glow at the top for sweet levels
+  const sweet = Math.max(0, (value - 30) / 70);
+  if (sweet > 0) {
+    const glow = ctx.createRadialGradient(W / 2, 0, 0, W / 2, 0, H * 0.65);
+    glow.addColorStop(0, "rgba(255,120,170," + (sweet * 0.55).toFixed(2) + ")");
+    glow.addColorStop(1, "rgba(255,120,170,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // hearts or rain, depending on the level
+  drawMood(ctx, W, H);
 
   // panel
   roundRectPath(ctx, 50, 50, W - 100, H - 100, 48);
